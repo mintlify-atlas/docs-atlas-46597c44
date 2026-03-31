@@ -1,0 +1,336 @@
+---
+title: 'Stop rules'
+description: 'Stop-loss and stop-gain rules protect capital and lock in profits.'
+keywords: ['stop loss', 'stop gain', 'trailing stop', 'ATR stop', 'risk reward', 'ta4j']
+---
+
+Stop rules exit an open position when the price moves by a defined amount against (stop-loss) or in favor of (stop-gain) the trade. All stop rules implement `Rule` and use the `tradingRecord` to read the entry price of the current position.
+
+<Note>
+All stop rules evaluate against the **current open position's entry price**. They return `false` when no position is open.
+</Note>
+
+---
+
+## Fixed stop rules
+
+<AccordionGroup>
+  <Accordion title="StopLossRule">
+    Exits when the current price drops (for long) or rises (for short) by more than `lossPercentage` from the entry price.
+
+    **Constructor signatures:**
+    ```java
+    new StopLossRule(Indicator<Num> priceIndicator, Number lossPercentage)
+    new StopLossRule(Indicator<Num> priceIndicator, Num lossPercentage)
+    ```
+
+    **Parameters:**
+    | Parameter | Description |
+    |-----------|-------------|
+    | `priceIndicator` | The price series to compare — typically `ClosePriceIndicator` |
+    | `lossPercentage` | Maximum acceptable loss as a percentage (e.g., `2.0` for 2%) |
+
+    ```java
+    ClosePriceIndicator close = new ClosePriceIndicator(series);
+    Rule stopLoss = new StopLossRule(close, 2.0);   // exit if price falls 2% from entry
+    ```
+  </Accordion>
+
+  <Accordion title="StopGainRule">
+    Exits when the current price rises (for long) or falls (for short) by more than `gainPercentage` from the entry price.
+
+    **Constructor signatures:**
+    ```java
+    new StopGainRule(Indicator<Num> priceIndicator, Number gainPercentage)
+    new StopGainRule(Indicator<Num> priceIndicator, Num gainPercentage)
+    ```
+
+    **Parameters:**
+    | Parameter | Description |
+    |-----------|-------------|
+    | `priceIndicator` | The price series to compare |
+    | `gainPercentage` | Target gain as a percentage (e.g., `5.0` for 5%) |
+
+    ```java
+    Rule stopGain = new StopGainRule(close, 5.0);   // exit when price gains 5% from entry
+    ```
+  </Accordion>
+
+  <Accordion title="FixedAmountStopLossRule">
+    Exits when the price moves against the position by a fixed absolute amount (not a percentage).
+
+    ```java
+    // Exit if price falls $50 from the entry price
+    new FixedAmountStopLossRule(close, series.numFactory().numOf(50))
+    ```
+  </Accordion>
+
+  <Accordion title="FixedAmountStopGainRule">
+    Exits when the price moves in favor of the position by a fixed absolute amount.
+
+    ```java
+    // Exit when price gains $100 from the entry price
+    new FixedAmountStopGainRule(close, series.numFactory().numOf(100))
+    ```
+  </Accordion>
+
+  <Accordion title="TrailingStopLossRule">
+    A trailing stop that tracks the highest (long) or lowest (short) price seen since entry and exits if the price retraces by `lossPercentage` from that peak.
+
+    **Constructor signatures:**
+    ```java
+    // Uses all bars since entry
+    new TrailingStopLossRule(Indicator<Num> indicator, Num lossPercentage)
+
+    // Limits lookback to the last barCount bars
+    new TrailingStopLossRule(Indicator<Num> indicator, Num lossPercentage, int barCount)
+    ```
+
+    **Parameters:**
+    | Parameter | Description |
+    |-----------|-------------|
+    | `indicator` | Typically `ClosePriceIndicator` |
+    | `lossPercentage` | Retracement percentage from the peak/trough |
+    | `barCount` | (Optional) Maximum lookback window; defaults to all bars since entry |
+
+    ```java
+    // Trail stop: exit if price falls 3% from the highest close since entry
+    Rule trailingStop = new TrailingStopLossRule(close, series.numFactory().numOf(3));
+    ```
+  </Accordion>
+
+  <Accordion title="TrailingFixedAmountStopLossRule">
+    Trailing stop based on a fixed absolute distance from the highest (long) or lowest (short) price since entry.
+
+    ```java
+    new TrailingFixedAmountStopLossRule(close, series.numFactory().numOf(50))
+    ```
+  </Accordion>
+
+  <Accordion title="TrailingFixedAmountStopGainRule">
+    Exits when the price retraces by a fixed absolute amount from the most favorable price reached since entry.
+
+    ```java
+    new TrailingFixedAmountStopGainRule(close, series.numFactory().numOf(25))
+    ```
+  </Accordion>
+
+  <Accordion title="TrailingStopGainRule">
+    Exits when the price retraces by `retracementPercentage` from the most favorable price reached since entry — locking in profits as the position moves in your favor.
+
+    ```java
+    // Exit when price pulls back 2% from its peak gain
+    new TrailingStopGainRule(close, series.numFactory().numOf(2))
+    ```
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## ATR-based stop rules
+
+These rules scale the stop distance dynamically using the Average True Range (ATR), adapting to current market volatility.
+
+<AccordionGroup>
+  <Accordion title="AverageTrueRangeStopLossRule">
+    Sets the stop distance as `atrCoefficient × ATR(atrBarCount)` below the entry price.
+
+    **Constructor signatures:**
+    ```java
+    // Uses close price as reference
+    new AverageTrueRangeStopLossRule(BarSeries series, int atrBarCount, Number atrCoefficient)
+
+    // Custom reference price
+    new AverageTrueRangeStopLossRule(BarSeries series, Indicator<Num> referencePrice,
+                                      int atrBarCount, Number atrCoefficient)
+
+    // Bring your own ATR indicator
+    new AverageTrueRangeStopLossRule(Indicator<Num> referencePrice,
+                                      ATRIndicator atrIndicator, Number atrCoefficient)
+    ```
+
+    **Parameters:**
+    | Parameter | Description |
+    |-----------|-------------|
+    | `series` | The bar series |
+    | `atrBarCount` | Period for ATR calculation (e.g., `14`) |
+    | `atrCoefficient` | Multiplier applied to the ATR value (e.g., `2.0`) |
+
+    ```java
+    // Stop at 2× ATR(14) below entry
+    Rule atrStop = new AverageTrueRangeStopLossRule(series, 14, 2.0);
+    ```
+  </Accordion>
+
+  <Accordion title="AverageTrueRangeStopGainRule">
+    Takes profit when the price moves `atrCoefficient × ATR(atrBarCount)` in favor of the position from the entry price.
+
+    ```java
+    new AverageTrueRangeStopGainRule(series, 14, 3.0)
+    ```
+  </Accordion>
+
+  <Accordion title="AverageTrueRangeTrailingStopLossRule">
+    A trailing ATR stop: tracks the most favorable price seen since entry and triggers when the price retraces by `atrCoefficient × ATR`.
+
+    ```java
+    new AverageTrueRangeTrailingStopLossRule(series, 14, 2.0)
+    ```
+  </Accordion>
+
+  <Accordion title="AverageTrueRangeTrailingStopGainRule">
+    Trailing profit target based on ATR: exits when the price retraces by `atrCoefficient × ATR` from the peak favorable price.
+
+    ```java
+    new AverageTrueRangeTrailingStopGainRule(series, 14, 2.5)
+    ```
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Volatility stop rules
+
+These rules accept any `Indicator<Num>` as the volatility measure (ATR, standard deviation, etc.), giving you full flexibility over the volatility model.
+
+<AccordionGroup>
+  <Accordion title="VolatilityStopLossRule">
+    Stop distance = `volatilityIndicator × coefficient`. Fires when the price moves more than this distance against the position.
+
+    **Constructor signatures:**
+    ```java
+    // Uses close price as reference, explicit coefficient
+    new VolatilityStopLossRule(BarSeries series, Indicator<Num> volatilityIndicator, Number coefficient)
+
+    // Uses close price as reference, unit coefficient
+    new VolatilityStopLossRule(BarSeries series, Indicator<Num> volatilityIndicator)
+
+    // Custom reference price
+    new VolatilityStopLossRule(Indicator<Num> referencePrice,
+                                Indicator<Num> volatilityIndicator, Number coefficient)
+    ```
+
+    ```java
+    StandardDeviationIndicator stdDev = new StandardDeviationIndicator(close, 20);
+    Rule volStop = new VolatilityStopLossRule(series, stdDev, 2.0);
+    ```
+  </Accordion>
+
+  <Accordion title="VolatilityStopGainRule">
+    Takes profit when the price moves `volatilityIndicator × coefficient` in favor of the position.
+
+    ```java
+    new VolatilityStopGainRule(series, stdDev, 3.0)
+    ```
+  </Accordion>
+
+  <Accordion title="VolatilityTrailingStopLossRule">
+    Trailing volatility stop: trails the most favorable price and exits when the price retraces by `volatility × coefficient`.
+
+    ```java
+    new VolatilityTrailingStopLossRule(series, stdDev, 2.0)
+    ```
+  </Accordion>
+
+  <Accordion title="VolatilityTrailingStopGainRule">
+    Trailing profit target based on a volatility indicator.
+
+    ```java
+    new VolatilityTrailingStopGainRule(series, stdDev, 2.5)
+    ```
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Price model rules
+
+These interfaces let stop levels be computed externally and queried programmatically, separate from rule evaluation.
+
+<AccordionGroup>
+  <Accordion title="StopLossPriceModel">
+    Interface implemented by `StopLossRule` and `TrailingStopLossRule`. Provides `stopPrice(BarSeries, Position)` to retrieve the current stop level without needing a full bar index evaluation.
+
+    ```java
+    StopLossRule rule = new StopLossRule(close, 2.0);
+    Num stopLevel = rule.stopPrice(series, currentPosition);
+    ```
+  </Accordion>
+
+  <Accordion title="StopGainPriceModel">
+    Interface implemented by `StopGainRule`. Provides `stopPrice(BarSeries, Position)` to retrieve the profit target level.
+
+    ```java
+    StopGainRule rule = new StopGainRule(close, 5.0);
+    Num targetLevel = rule.stopPrice(series, currentPosition);
+    ```
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Risk-reward rule
+
+<AccordionGroup>
+  <Accordion title="RiskRewardRatioRule">
+    Satisfied when the ratio of potential reward to risk meets a minimum threshold. Used as an **entry filter** — you only enter a trade if the risk/reward setup is favorable.
+
+    **Constructor signature:**
+    ```java
+    new RiskRewardRatioRule(
+        Indicator<Num> priceIndicator,
+        Indicator<Num> stopIndicator,
+        Indicator<Num> targetIndicator,
+        boolean bullish,
+        Number minRiskReward
+    )
+    ```
+
+    **Parameters:**
+    | Parameter | Description |
+    |-----------|-------------|
+    | `priceIndicator` | Current reference price |
+    | `stopIndicator` | Indicator providing the stop level |
+    | `targetIndicator` | Indicator providing the profit target level |
+    | `bullish` | `true` for long setups, `false` for short |
+    | `minRiskReward` | Minimum reward/risk ratio required (e.g., `2.0` for 2:1) |
+
+    ```java
+    // Only enter if the reward:risk ratio is at least 2:1
+    Rule rrFilter = new RiskRewardRatioRule(close, stopIndicator, targetIndicator, true, 2.0);
+    Rule entry = new CrossedUpIndicatorRule(ema12, ema26).and(rrFilter);
+    ```
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Compound stop rule example
+
+Combine stop rules with `.or()` to exit on the first condition that fires:
+
+```java
+import org.ta4j.core.*;
+import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
+import org.ta4j.core.rules.*;
+
+BarSeries series = /* your data source */;
+ClosePriceIndicator close = new ClosePriceIndicator(series);
+
+// Entry: EMA crossover
+Rule entry = new CrossedUpIndicatorRule(new EMAIndicator(close, 12), new EMAIndicator(close, 26));
+
+// Exit: any of the following conditions fires first
+Rule exit = new StopLossRule(close, 2.0)             // hard stop at -2%
+        .or(new TrailingStopLossRule(                 // OR trailing stop at -3% from peak
+                close, series.numFactory().numOf(3)))
+        .or(new StopGainRule(close, 8.0))             // OR take profit at +8%
+        .or(new AverageTrueRangeStopLossRule(         // OR 2× ATR stop
+                series, 14, 2.0));
+
+Strategy strategy = new BaseStrategy("Multi-Stop Strategy", entry, exit);
+```
+
+<Warning>
+When combining a trailing stop with a fixed stop, the fixed stop acts as an absolute floor while the trailing stop moves up with the price. Make sure the fixed stop percentage is **larger** than the trailing percentage, or the fixed stop will always trigger first and the trailing stop will never activate.
+</Warning>

@@ -1,0 +1,231 @@
+---
+title: 'Performance Metrics'
+description: 'Measure strategy quality with 30+ analysis criteria including return, risk, and drawdown metrics.'
+keywords: ['ta4j', 'analysis criterion', 'Sharpe ratio', 'drawdown', 'performance', 'backtest metrics']
+---
+
+Every metric in ta4j is an `AnalysisCriterion`. The interface is intentionally small: pass a `BarSeries` and a `TradingRecord`, get back a `Num`.
+
+## The AnalysisCriterion interface
+
+```java
+public interface AnalysisCriterion {
+    Num calculate(BarSeries series, TradingRecord tradingRecord);
+    Num calculate(BarSeries series, Position position);
+    boolean betterThan(Num criterionValue1, Num criterionValue2);
+}
+```
+
+`betterThan` defines the direction of improvement for ranking — higher is better for return criteria, lower is better for drawdown criteria. This is used automatically when comparing strategies in `BacktestExecutor`.
+
+## Calculating multiple metrics
+
+```java
+import org.ta4j.core.criteria.pnl.NetReturnCriterion;
+import org.ta4j.core.criteria.pnl.NetProfitCriterion;
+import org.ta4j.core.criteria.pnl.GrossReturnCriterion;
+import org.ta4j.core.criteria.drawdown.MaximumDrawdownCriterion;
+import org.ta4j.core.criteria.SharpeRatioCriterion;
+import org.ta4j.core.criteria.ReturnOverMaxDrawdownCriterion;
+import org.ta4j.core.cost.LinearTransactionCostModel;
+import org.ta4j.core.cost.LinearBorrowingCostModel;
+
+// Run backtest with realistic trading costs
+TradingRecord record = new BarSeriesManager(series,
+        new LinearTransactionCostModel(0.001),   // 0.1% fee per trade
+        new LinearBorrowingCostModel(0.0001))    // 0.01% borrowing cost
+        .run(strategy);
+
+// Calculate and print metrics
+System.out.printf("Trades executed: %d%n", record.getTradeCount());
+
+System.out.printf("Net return: %.2f%%%n",
+        new NetReturnCriterion()
+                .calculate(series, record)
+                .multipliedBy(series.numOf(100)));
+
+System.out.printf("Max drawdown: %.2f%%%n",
+        new MaximumDrawdownCriterion()
+                .calculate(series, record)
+                .multipliedBy(series.numOf(100)));
+
+System.out.printf("Sharpe ratio: %s%n",
+        new SharpeRatioCriterion().calculate(series, record));
+```
+
+## Criteria by category
+
+<AccordionGroup>
+  <Accordion title="Return criteria">
+    These measure absolute and relative profitability.
+
+    | Class | Package | Description |
+    |---|---|---|
+    | `NetReturnCriterion` | `criteria.pnl` | Total return after all costs |
+    | `NetProfitCriterion` | `criteria.pnl` | Net profit in currency units |
+    | `GrossReturnCriterion` | `criteria.pnl` | Return before costs |
+    | `NetProfitLossCriterion` | `criteria.pnl` | Net profit or loss per position |
+
+    ```java
+    import org.ta4j.core.criteria.pnl.NetReturnCriterion;
+    import org.ta4j.core.criteria.pnl.NetProfitCriterion;
+    import org.ta4j.core.criteria.pnl.GrossReturnCriterion;
+
+    Num netReturn  = new NetReturnCriterion().calculate(series, record);
+    Num netProfit  = new NetProfitCriterion().calculate(series, record);
+    Num grossReturn = new GrossReturnCriterion().calculate(series, record);
+    ```
+  </Accordion>
+
+  <Accordion title="Risk-adjusted criteria">
+    These reward strategies that generate returns efficiently relative to the risk taken.
+
+    | Class | Package | Description |
+    |---|---|---|
+    | `SharpeRatioCriterion` | `criteria` | Excess return per unit of volatility |
+    | `SortinoRatioCriterion` | `criteria` | Like Sharpe, but penalises only downside volatility |
+    | `CalmarRatioCriterion` | `criteria` | Annualised return divided by maximum drawdown |
+    | `OmegaRatioCriterion` | `criteria` | Probability-weighted ratio of gains to losses |
+
+    ```java
+    import org.ta4j.core.criteria.SharpeRatioCriterion;
+    import org.ta4j.core.criteria.SortinoRatioCriterion;
+    import org.ta4j.core.criteria.CalmarRatioCriterion;
+
+    // Default: zero risk-free rate, per-bar sampling, annualised
+    Num sharpe  = new SharpeRatioCriterion().calculate(series, record);
+
+    // With a 5% annual risk-free rate
+    Num sharpe5 = new SharpeRatioCriterion(0.05).calculate(series, record);
+
+    Num sortino = new SortinoRatioCriterion().calculate(series, record);
+    Num calmar  = new CalmarRatioCriterion().calculate(series, record);
+    ```
+
+    `SharpeRatioCriterion` supports advanced configuration: sampling frequency (per-bar, daily, weekly, monthly), annualisation mode, risk-free rate, cash return policy, and equity curve mode.
+  </Accordion>
+
+  <Accordion title="Drawdown criteria">
+    These measure the severity of equity declines during the backtest period.
+
+    | Class | Package | Description |
+    |---|---|---|
+    | `MaximumDrawdownCriterion` | `criteria.drawdown` | Largest peak-to-trough equity decline |
+    | `AverageDrawdownCriterion` | `criteria.drawdown` | Mean drawdown across all positions |
+    | `MaximumDrawdownDurationCriterion` | `criteria.drawdown` | Longest bars spent in drawdown |
+    | `ReturnOverMaxDrawdownCriterion` | `criteria` | Net return divided by maximum drawdown |
+
+    ```java
+    import org.ta4j.core.criteria.drawdown.MaximumDrawdownCriterion;
+    import org.ta4j.core.criteria.ReturnOverMaxDrawdownCriterion;
+
+    Num maxDD  = new MaximumDrawdownCriterion().calculate(series, record);
+    Num romad  = new ReturnOverMaxDrawdownCriterion().calculate(series, record);
+    ```
+  </Accordion>
+
+  <Accordion title="Trade statistics">
+    These count and characterise the individual trades recorded.
+
+    | Class | Package | Description |
+    |---|---|---|
+    | `NumberOfPositionsCriterion` | `criteria` | Total number of completed positions |
+    | `NumberOfWinningPositionsCriterion` | `criteria` | Count of profitable positions |
+    | `NumberOfLosingPositionsCriterion` | `criteria` | Count of losing positions |
+    | `WinningPositionsRatioCriterion` | `criteria` | Win rate (winning / total) |
+    | `ExpectancyCriterion` | `criteria` | Expected value per trade |
+    | `AverageProfitLossCriterion` | `criteria` | Mean profit/loss across positions |
+
+    ```java
+    import org.ta4j.core.criteria.NumberOfPositionsCriterion;
+    import org.ta4j.core.criteria.WinningPositionsRatioCriterion;
+    import org.ta4j.core.criteria.ExpectancyCriterion;
+
+    Num positions = new NumberOfPositionsCriterion().calculate(series, record);
+    Num winRate   = new WinningPositionsRatioCriterion().calculate(series, record);
+    Num expectancy = new ExpectancyCriterion().calculate(series, record);
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Windowed analysis
+
+`AnalysisWindow` lets you calculate a criterion over a specific date range or bar range, rather than the entire series.
+
+```java
+import org.ta4j.core.analysis.AnalysisWindow;
+import java.time.Duration;
+import java.time.Instant;
+
+AnalysisCriterion sharpe = new SharpeRatioCriterion();
+
+// Past 30 days
+Num last30 = sharpe.calculate(series, record,
+        AnalysisWindow.lookbackDuration(Duration.ofDays(30)));
+
+// Explicit date range
+Num q1 = sharpe.calculate(series, record,
+        AnalysisWindow.timeRange(
+                Instant.parse("2023-01-01T00:00:00Z"),
+                Instant.parse("2023-04-01T00:00:00Z")));
+
+// Specific bar indices
+Num window = sharpe.calculate(series, record,
+        AnalysisWindow.barRange(100, 200));
+
+// Past N bars
+Num recent = sharpe.calculate(series, record,
+        AnalysisWindow.lookbackBars(50));
+```
+
+<Note>
+  For time range windows, start is inclusive and end is exclusive. Bar range windows are both inclusive.
+</Note>
+
+## WeightedCriterion for composite ranking
+
+When comparing many strategies, use `WeightedCriterion` to produce a single composite score that combines multiple criteria:
+
+```java
+import org.ta4j.core.criteria.pnl.NetProfitCriterion;
+import org.ta4j.core.criteria.ReturnOverMaxDrawdownCriterion;
+import org.ta4j.core.backtest.BacktestExecutor;
+import org.ta4j.core.backtest.BacktestExecutionResult;
+import org.ta4j.core.backtest.ProgressCompletion;
+import org.ta4j.core.reports.TradingStatement;
+
+BacktestExecutionResult result = new BacktestExecutor(series)
+        .executeWithRuntimeReport(strategies,
+                series.numFactory().numOf(1),
+                Trade.TradeType.BUY,
+                ProgressCompletion.loggingWithMemory());
+
+// Weight net profit at 70%, return over max drawdown at 30%
+// Weights are normalized internally, so 7/3 and 0.7/0.3 are equivalent
+AnalysisCriterion netProfit  = new NetProfitCriterion();
+AnalysisCriterion romad      = new ReturnOverMaxDrawdownCriterion();
+
+List<TradingStatement> top10 = result.getTopStrategiesWeighted(10,
+        WeightedCriterion.of(netProfit, 7.0),
+        WeightedCriterion.of(romad, 3.0));
+
+top10.forEach(statement -> {
+    System.out.printf("Strategy: %s, Net Profit: %s, RoMaD: %s%n",
+            statement.getStrategy().getName(),
+            statement.getCriterionScore(netProfit).orElse(series.numOf(0)),
+            statement.getCriterionScore(romad).orElse(series.numOf(0)));
+});
+```
+
+<Tip>
+  `TradingStatement.getCriterionScore(criterion)` returns the pre-computed value attached during ranking, so you do not need to recalculate each metric separately after getting the top results.
+</Tip>
+
+<CardGroup cols={2}>
+  <Card title="Parallel backtesting" icon="bolt" href="/guides/parallel-backtesting">
+    Run hundreds of strategies and rank them by composite score.
+  </Card>
+  <Card title="Charting" icon="chart-line" href="/guides/charting">
+    Visualise criteria like maximum drawdown directly in subcharts.
+  </Card>
+</CardGroup>

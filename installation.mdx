@@ -1,0 +1,179 @@
+---
+title: "Installation"
+description: "Add ta4j to your Maven or Gradle project from Maven Central."
+---
+
+ta4j is published to Maven Central. No additional repository configuration is required for stable releases.
+
+## Requirements
+
+- **JDK 21 or later.** ta4j requires Java 21+. The build enforces this via the Maven Enforcer plugin. Check your installed version with `java -version`.
+- **Maven 3.9+ or Gradle 8+.** Either build tool works.
+
+## Add ta4j-core
+
+`ta4j-core` is the main library. It contains all indicators, rules, strategies, the backtesting engine, and analysis criteria.
+
+<CodeGroup>
+
+```xml Maven (pom.xml)
+<dependency>
+  <groupId>org.ta4j</groupId>
+  <artifactId>ta4j-core</artifactId>
+  <version>0.22.5</version>
+</dependency>
+```
+
+```groovy Gradle (build.gradle)
+implementation 'org.ta4j:ta4j-core:0.22.5'
+```
+
+```kotlin Gradle (build.gradle.kts)
+implementation("org.ta4j:ta4j-core:0.22.5")
+```
+
+</CodeGroup>
+
+## Optional: ta4j-examples
+
+`ta4j-examples` is a companion module that provides:
+
+- **Data loaders** — `YahooFinanceHttpBarSeriesDataSource`, `CoinbaseHttpBarSeriesDataSource`, `CsvFileBarSeriesDataSource`, and `JsonFileBarSeriesDataSource`, all implementing the unified `BarSeriesDataSource` interface.
+- **Charting utilities** — `ChartWorkflow` for building candlestick charts with indicator overlays and performance subcharts using JFreeChart.
+- **Runnable demos** — Complete, well-commented examples covering backtesting, multi-strategy comparison, live trading patterns, and Elliott Wave analysis.
+
+<CodeGroup>
+
+```xml Maven (pom.xml)
+<dependency>
+  <groupId>org.ta4j</groupId>
+  <artifactId>ta4j-examples</artifactId>
+  <version>0.22.5</version>
+</dependency>
+```
+
+```groovy Gradle (build.gradle)
+implementation 'org.ta4j:ta4j-examples:0.22.5'
+```
+
+```kotlin Gradle (build.gradle.kts)
+implementation("org.ta4j:ta4j-examples:0.22.5")
+```
+
+</CodeGroup>
+
+## Snapshot builds
+
+Every push to the `master` branch publishes a snapshot to Sonatype's snapshot repository. Snapshots contain the latest merged changes and are useful for testing upcoming features before a stable release.
+
+<Note>
+  Snapshot builds are not guaranteed to be stable. APIs may change between snapshots and the published stable release. Do not use snapshots in production.
+</Note>
+
+Add the snapshot repository and use the snapshot version:
+
+<CodeGroup>
+
+```xml Maven (pom.xml)
+<repositories>
+  <repository>
+    <id>central-portal-snapshots</id>
+    <url>https://central.sonatype.com/repository/maven-snapshots/</url>
+    <snapshots>
+      <enabled>true</enabled>
+    </snapshots>
+  </repository>
+</repositories>
+
+<dependencies>
+  <dependency>
+    <groupId>org.ta4j</groupId>
+    <artifactId>ta4j-core</artifactId>
+    <version>0.22.6-SNAPSHOT</version>
+  </dependency>
+</dependencies>
+```
+
+```groovy Gradle (build.gradle)
+repositories {
+    maven {
+        url 'https://central.sonatype.com/repository/maven-snapshots/'
+    }
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.ta4j:ta4j-core:0.22.6-SNAPSHOT'
+}
+```
+
+```kotlin Gradle (build.gradle.kts)
+repositories {
+    maven("https://central.sonatype.com/repository/maven-snapshots/")
+    mavenCentral()
+}
+
+dependencies {
+    implementation("org.ta4j:ta4j-core:0.22.6-SNAPSHOT")
+}
+```
+
+</CodeGroup>
+
+## Build from source
+
+Building from source gives you the very latest code, including any changes not yet published as a snapshot.
+
+```bash
+# Clone the repository
+git clone https://github.com/ta4j/ta4j.git
+cd ta4j
+
+# Build and install to your local Maven repository
+# Linux / macOS / Git Bash
+./mvnw clean install -DskipTests
+
+# Windows CMD / PowerShell
+mvnw.cmd clean install -DskipTests
+```
+
+After the build completes, the `0.22.6-SNAPSHOT` artifacts are available in your local `~/.m2/repository`. Reference them the same way as any other dependency.
+
+<Note>
+  The build uses the Maven Wrapper (`mvnw`), which downloads and uses the exact Maven version pinned in `.mvn/wrapper/maven-wrapper.properties`. You do not need a global Maven installation, though you can substitute `mvn` if you prefer your local installation.
+</Note>
+
+To run all tests as part of the build (takes longer but recommended before contributing):
+
+```bash
+./mvnw clean install
+```
+
+## Verify the installation
+
+Once you have added the dependency, confirm it resolves correctly by creating a minimal class:
+
+```java
+import org.ta4j.core.BarSeries;
+import org.ta4j.core.builder.BaseBarSeriesBuilder;
+
+public class VerifyInstall {
+    public static void main(String[] args) {
+        BarSeries series = new BaseBarSeriesBuilder().withName("test").build();
+        System.out.println("ta4j installed correctly. Bar count: " + series.getBarCount());
+    }
+}
+```
+
+If this compiles and prints `ta4j installed correctly. Bar count: 0`, your setup is working.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Build your first strategy and run a complete backtest.
+  </Card>
+  <Card title="Data sources" icon="database" href="/guides/data-sources">
+    Load market data from Yahoo Finance, Coinbase, CSV, or your own source.
+  </Card>
+</CardGroup>

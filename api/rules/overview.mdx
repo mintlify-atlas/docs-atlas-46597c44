@@ -1,0 +1,340 @@
+---
+title: 'Rules overview'
+description: 'Rules are boolean conditions that determine when to enter or exit trades.'
+keywords: ['rules', 'trading rules', 'entry', 'exit', 'strategy', 'ta4j']
+---
+
+Rules are the boolean building blocks of a ta4j strategy. Each rule implements the `Rule` interface and returns `true` or `false` when evaluated at a given bar index.
+
+## The `Rule` interface
+
+```java
+public interface Rule {
+    // Core evaluation method — tradingRecord may be null for indicator-only rules
+    boolean isSatisfied(int index, TradingRecord tradingRecord);
+
+    // Convenience overload — passes null for tradingRecord
+    default boolean isSatisfied(int index);
+}
+```
+
+Rules that require open-position context (stop rules, duration rules) read from `tradingRecord`. Indicator-based rules ignore it.
+
+### Boolean combinators
+
+Every `Rule` exposes four fluent combinators that each return a new `Rule`:
+
+```java
+Rule a = new CrossedUpIndicatorRule(fastEma, slowEma);
+Rule b = new OverIndicatorRule(rsi, 50);
+
+Rule both        = a.and(b);       // AND — both must be satisfied
+Rule either      = a.or(b);        // OR  — at least one must be satisfied
+Rule oneNotOther = a.xor(b);       // XOR — exactly one must be satisfied
+Rule notA        = a.negation();   // NOT — inverts the rule
+```
+
+### `ChainRule` — sequential rule evaluation
+
+`ChainRule` requires an initial rule followed by one or more `ChainLink` steps. Each step must be satisfied within a configurable number of bars after the previous one fires.
+
+```java
+import org.ta4j.core.rules.ChainRule;
+import org.ta4j.core.rules.helper.ChainLink;
+
+// Entry fires only when a crossover is followed by RSI > 50 within 3 bars
+Rule entry = new ChainRule(
+    new CrossedUpIndicatorRule(fastEma, slowEma),
+    new ChainLink(new OverIndicatorRule(rsi, 50), 3)
+);
+```
+
+---
+
+## Indicator-based rules
+
+<AccordionGroup>
+  <Accordion title="Crossover rules">
+    Rules that fire when one indicator crosses another.
+
+    <Accordion title="CrossedUpIndicatorRule">
+      Satisfied when `indicator1` crosses **above** `indicator2` (or a fixed threshold).
+
+      ```java
+      // Two indicators
+      new CrossedUpIndicatorRule(fastEma, slowEma)
+
+      // Indicator crosses above a numeric threshold
+      new CrossedUpIndicatorRule(rsi, 30)
+
+      // Indicator crosses above a Num threshold
+      new CrossedUpIndicatorRule(rsi, series.numFactory().numOf(30))
+      ```
+    </Accordion>
+
+    <Accordion title="CrossedDownIndicatorRule">
+      Satisfied when `indicator1` crosses **below** `indicator2` (or a fixed threshold).
+
+      ```java
+      new CrossedDownIndicatorRule(fastEma, slowEma)
+      new CrossedDownIndicatorRule(rsi, 70)
+      ```
+    </Accordion>
+  </Accordion>
+
+  <Accordion title="Comparison rules">
+    Rules that compare an indicator's value against a threshold or another indicator.
+
+    <Accordion title="OverIndicatorRule">
+      Satisfied when the indicator is **strictly greater than** the threshold or second indicator.
+
+      ```java
+      new OverIndicatorRule(rsi, 50)
+      new OverIndicatorRule(close, sma200)
+      ```
+    </Accordion>
+
+    <Accordion title="UnderIndicatorRule">
+      Satisfied when the indicator is **strictly less than** the threshold or second indicator.
+
+      ```java
+      new UnderIndicatorRule(rsi, 30)
+      ```
+    </Accordion>
+
+    <Accordion title="OverOrEqualIndicatorRule">
+      Satisfied when the indicator is **greater than or equal to** the threshold.
+
+      ```java
+      new OverOrEqualIndicatorRule(close, support)
+      ```
+    </Accordion>
+
+    <Accordion title="UnderOrEqualIndicatorRule">
+      Satisfied when the indicator is **less than or equal to** the threshold.
+
+      ```java
+      new UnderOrEqualIndicatorRule(close, resistance)
+      ```
+    </Accordion>
+
+    <Accordion title="IsEqualRule">
+      Satisfied when two indicators produce equal values at the current bar.
+
+      ```java
+      new IsEqualRule(indicator1, indicator2)
+      ```
+    </Accordion>
+
+    <Accordion title="InPipeRule">
+      Satisfied when the indicator value falls **between** `lower` and `upper` (inclusive).
+
+      ```java
+      // RSI between 40 and 60
+      new InPipeRule(rsi, series.numFactory().numOf(40), series.numFactory().numOf(60))
+      ```
+    </Accordion>
+
+    <Accordion title="InSlopeRule">
+      Satisfied when the indicator's slope (change from the previous bar) falls within `[minSlope, maxSlope]`.
+
+      ```java
+      new InSlopeRule(close, series.numFactory().numOf(-0.5), series.numFactory().numOf(0.5))
+      ```
+    </Accordion>
+  </Accordion>
+
+  <Accordion title="Trend rules">
+    Rules that evaluate multi-bar directional behavior.
+
+    <Accordion title="IsRisingRule">
+      Satisfied when the indicator has been rising for the last `barCount` bars.
+
+      ```java
+      new IsRisingRule(close, 5)   // close price rising for 5 consecutive bars
+      ```
+    </Accordion>
+
+    <Accordion title="IsFallingRule">
+      Satisfied when the indicator has been falling for the last `barCount` bars.
+
+      ```java
+      new IsFallingRule(close, 5)
+      ```
+    </Accordion>
+
+    <Accordion title="IsHighestRule">
+      Satisfied when the indicator's current value is the highest over the last `barCount` bars.
+
+      ```java
+      new IsHighestRule(close, 20)
+      ```
+    </Accordion>
+
+    <Accordion title="IsLowestRule">
+      Satisfied when the indicator's current value is the lowest over the last `barCount` bars.
+
+      ```java
+      new IsLowestRule(close, 20)
+      ```
+    </Accordion>
+  </Accordion>
+
+  <Accordion title="Timing rules">
+    Rules that control **when** a signal may fire based on elapsed bars, time of day, or position duration.
+
+    <Accordion title="WaitForRule">
+      After `rule` fires, prevents it from firing again for `numberOfBars` bars.
+
+      ```java
+      new WaitForRule(entrySignal, 5)
+      ```
+    </Accordion>
+
+    <Accordion title="JustOnceRule">
+      Wraps another rule so it can only fire once per backtest run.
+
+      ```java
+      new JustOnceRule(new CrossedUpIndicatorRule(fastEma, slowEma))
+      ```
+    </Accordion>
+
+    <Accordion title="OpenedPositionMinimumBarCountRule">
+      Satisfied only after the current position has been open for at least `barCount` bars.
+
+      ```java
+      new OpenedPositionMinimumBarCountRule(3)
+      ```
+    </Accordion>
+
+    <Accordion title="OpenPositionDurationRule">
+      Satisfied when the current open position has been held for a specified number of bars. Useful for time-based exits.
+
+      ```java
+      new OpenPositionDurationRule(10)
+      ```
+    </Accordion>
+
+    <Accordion title="DayOfWeekRule">
+      Satisfied on specific days of the week.
+
+      ```java
+      new DayOfWeekRule(DayOfWeek.MONDAY, DayOfWeek.FRIDAY)
+      ```
+    </Accordion>
+
+    <Accordion title="HourOfDayRule">
+      Satisfied during specific hours of the day (UTC by default).
+
+      ```java
+      new HourOfDayRule(9, 16)   // 09:00–16:00
+      ```
+    </Accordion>
+
+    <Accordion title="MinuteOfHourRule">
+      Satisfied at specific minutes within the hour.
+
+      ```java
+      new MinuteOfHourRule(0, 30)
+      ```
+    </Accordion>
+
+    <Accordion title="TimeRangeRule">
+      Satisfied when the bar's end time falls within a specified time-of-day range.
+
+      ```java
+      new TimeRangeRule(LocalTime.of(9, 30), LocalTime.of(16, 0), ZoneId.of("America/New_York"))
+      ```
+    </Accordion>
+  </Accordion>
+
+  <Accordion title="Other rules">
+    <Accordion title="BooleanIndicatorRule">
+      Wraps a `Boolean`-typed indicator as a `Rule`.
+
+      ```java
+      new BooleanIndicatorRule(myBooleanIndicator)
+      ```
+    </Accordion>
+
+    <Accordion title="BooleanRule">
+      A constant rule that always returns the provided value. Useful as a placeholder or in tests.
+
+      ```java
+      new BooleanRule(true)   // always satisfied
+      new BooleanRule(false)  // never satisfied
+      ```
+    </Accordion>
+
+    <Accordion title="FixedRule">
+      Returns a pre-defined sequence of `true`/`false` values by bar index. Useful for unit tests.
+
+      ```java
+      new FixedRule(false, false, true, false, true)
+      ```
+    </Accordion>
+
+    <Accordion title="VoteRule">
+      Satisfied when at least `requiredVotes` of the supplied rules are satisfied simultaneously.
+
+      ```java
+      new VoteRule(List.of(rule1, rule2, rule3), 2)  // majority vote: 2-of-3
+      ```
+    </Accordion>
+
+    <Accordion title="AndWithThresholdRule / OrWithThresholdRule">
+      Threshold-aware AND/OR combinators that also incorporate a numeric threshold parameter alongside the boolean evaluation.
+
+      ```java
+      new AndWithThresholdRule(rule1, rule2, threshold)
+      new OrWithThresholdRule(rule1, rule2, threshold)
+      ```
+    </Accordion>
+
+    <Accordion title="MomentumStateRule">
+      Satisfied when a momentum indicator is in a specified state (e.g., bullish or bearish momentum phase).
+
+      ```java
+      new MomentumStateRule(momentumIndicator, MomentumState.BULLISH)
+      ```
+    </Accordion>
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Strategy composition example
+
+The following example assembles a complete entry/exit strategy from multiple rule types:
+
+```java
+import org.ta4j.core.*;
+import org.ta4j.core.indicators.*;
+import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
+import org.ta4j.core.rules.*;
+import org.ta4j.core.backtest.BarSeriesManager;
+
+BarSeries series = /* your data source */;
+
+ClosePriceIndicator close = new ClosePriceIndicator(series);
+EMAIndicator ema12 = new EMAIndicator(close, 12);
+EMAIndicator ema26 = new EMAIndicator(close, 26);
+RSIIndicator  rsi  = new RSIIndicator(close, 14);
+
+// Entry: EMA golden cross AND RSI confirms momentum, but only on Mondays
+Rule entry = new CrossedUpIndicatorRule(ema12, ema26)
+        .and(new OverIndicatorRule(rsi, 50))
+        .and(new DayOfWeekRule(DayOfWeek.MONDAY));
+
+// Exit: reverse crossover, OR take profit at +5%, OR cut loss at -2%
+Rule exit = new CrossedDownIndicatorRule(ema12, ema26)
+        .or(new StopGainRule(close, 5.0))
+        .or(new StopLossRule(close, 2.0));
+
+Strategy strategy = new BaseStrategy("EMA + RSI", entry, exit);
+TradingRecord record = new BarSeriesManager(series).run(strategy);
+```
+
+<Tip>
+Combine `WaitForRule` or `OpenedPositionMinimumBarCountRule` with an exit rule to enforce a minimum hold period before exits are considered.
+</Tip>

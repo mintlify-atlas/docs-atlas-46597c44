@@ -1,0 +1,363 @@
+---
+title: "Volume Indicators"
+description: "Indicators that incorporate trading volume to confirm price movements."
+---
+
+Volume indicators use trading volume to confirm or contradict price movements. Strong price moves accompanied by high volume are more reliable than moves on thin volume. These indicators help distinguish genuine breakouts from false signals.
+
+## VolumeIndicator
+
+<AccordionGroup>
+
+<Accordion title="VolumeIndicator">
+
+**Constructors:**
+- `VolumeIndicator(BarSeries series)` — raw volume per bar
+- `VolumeIndicator(BarSeries series, int barCount)` — sum of volume over `barCount` bars
+
+A simple helper that exposes bar volume as an `Indicator<Num>` so it can compose with other indicators.
+
+```java
+VolumeIndicator volume = new VolumeIndicator(series);
+VolumeIndicator rollingVol = new VolumeIndicator(series, 20); // 20-bar sum
+```
+
+</Accordion>
+
+</AccordionGroup>
+
+## VWAP family
+
+<AccordionGroup>
+
+<Accordion title="VWAPIndicator — Volume-Weighted Average Price">
+
+**Constructors:**
+- `VWAPIndicator(BarSeries series, int barCount)` — rolling VWAP over `barCount` bars using typical price
+- `VWAPIndicator(Indicator<Num> priceIndicator, Indicator<Num> volumeIndicator, int barCount)` — custom price/volume sources
+
+Rolling VWAP: `sum(typicalPrice × volume, n) / sum(volume, n)`. Unlike the traditional intraday VWAP (which resets daily), this rolls over any fixed window.
+
+```java
+VWAPIndicator vwap = new VWAPIndicator(series, 14);
+
+Num vwapValue = vwap.getValue(series.getEndIndex());
+ClosePriceIndicator close = new ClosePriceIndicator(series);
+
+// Price crossing above VWAP = potential entry
+Rule entry = new CrossedUpIndicatorRule(close, vwap);
+```
+
+</Accordion>
+
+<Accordion title="AnchoredVWAPIndicator">
+
+**Constructor:** `AnchoredVWAPIndicator(BarSeries series, int anchorIndex)`
+
+Cumulative VWAP starting from a specific bar index (e.g., start of session, earnings date, or swing low). The cumulative calculation resets at `anchorIndex`.
+
+```java
+// Anchor VWAP from the start of the day (index 0)
+AnchoredVWAPIndicator anchoredVwap = new AnchoredVWAPIndicator(series, 0);
+```
+
+</Accordion>
+
+<Accordion title="MVWAPIndicator — Moving VWAP">
+
+**Constructor:** `MVWAPIndicator(VWAPIndicator vwapIndicator, int barCount)`
+
+Moving average of a VWAP indicator. Smooths the VWAP signal further.
+
+```java
+VWAPIndicator vwap  = new VWAPIndicator(series, 14);
+MVWAPIndicator mvwap = new MVWAPIndicator(vwap, 9);
+```
+
+</Accordion>
+
+<Accordion title="VWAPDeviationIndicator and VWAPStandardDeviationIndicator">
+
+**Constructors:**
+- `VWAPDeviationIndicator(VWAPIndicator vwap, int barCount)` — sum of squared price deviations from VWAP
+- `VWAPStandardDeviationIndicator(VWAPIndicator vwap, int barCount)` — standard deviation of price from VWAP
+
+Used to construct VWAP bands:
+
+```java
+VWAPIndicator vwap = new VWAPIndicator(series, 14);
+VWAPStandardDeviationIndicator vwapSd = new VWAPStandardDeviationIndicator(vwap, 14);
+```
+
+</Accordion>
+
+<Accordion title="VWAPBandIndicator">
+
+**Constructor:** `VWAPBandIndicator(VWAPIndicator vwap, VWAPStandardDeviationIndicator deviation, double multiplier, boolean isUpper)`
+
+Computes upper or lower VWAP band: `VWAP ± multiplier × VWAPStdDev`.
+
+```java
+VWAPIndicator vwap = new VWAPIndicator(series, 14);
+VWAPStandardDeviationIndicator sd = new VWAPStandardDeviationIndicator(vwap, 14);
+
+VWAPBandIndicator upperBand = new VWAPBandIndicator(vwap, sd, 2.0, true);
+VWAPBandIndicator lowerBand = new VWAPBandIndicator(vwap, sd, 2.0, false);
+```
+
+</Accordion>
+
+<Accordion title="VWAPZScoreIndicator">
+
+**Constructor:** `VWAPZScoreIndicator(VWAPIndicator vwap, int barCount)`
+
+Z-score of close price relative to VWAP, using `VWAPStandardDeviationIndicator`. Identifies how many standard deviations the price sits away from VWAP.
+
+```java
+VWAPIndicator vwap = new VWAPIndicator(series, 14);
+VWAPZScoreIndicator zScore = new VWAPZScoreIndicator(vwap, 14);
+```
+
+</Accordion>
+
+</AccordionGroup>
+
+## On-Balance Volume and Accumulation/Distribution
+
+<AccordionGroup>
+
+<Accordion title="OnBalanceVolumeIndicator — OBV">
+
+**Constructor:** `OnBalanceVolumeIndicator(BarSeries series)`
+
+Cumulative total: adds bar volume when close is higher than previous close, subtracts when lower. Trend in OBV should confirm trend in price; divergence signals potential reversals.
+
+```java
+OnBalanceVolumeIndicator obv = new OnBalanceVolumeIndicator(series);
+EMAIndicator obvSignal = new EMAIndicator(obv, 9);
+
+// OBV rising while price is flat = bullish accumulation
+```
+
+</Accordion>
+
+<Accordion title="AccumulationDistributionIndicator — A/D Line">
+
+**Constructor:** `AccumulationDistributionIndicator(BarSeries series)`
+
+Cumulative sum of money flow volume (close location value × volume). Tracks smart-money buying/selling pressure. Divergence from price often precedes reversals.
+
+```java
+AccumulationDistributionIndicator ad = new AccumulationDistributionIndicator(series);
+```
+
+</Accordion>
+
+</AccordionGroup>
+
+## Chaikin indicators
+
+<AccordionGroup>
+
+<Accordion title="ChaikinMoneyFlowIndicator — CMF">
+
+**Constructor:** `ChaikinMoneyFlowIndicator(BarSeries series, int barCount)`
+
+Rolling sum of Close Location Value × Volume, divided by rolling volume sum. Ranges from -1 to +1. Values above 0 indicate buying pressure; below 0 indicate selling pressure.
+
+```java
+ChaikinMoneyFlowIndicator cmf = new ChaikinMoneyFlowIndicator(series, 20);
+
+Num cmfValue = cmf.getValue(series.getEndIndex());
+boolean buyingPressure = cmfValue.isGreaterThan(series.numFactory().zero());
+```
+
+</Accordion>
+
+<Accordion title="ChaikinOscillatorIndicator">
+
+**Constructor:** `ChaikinOscillatorIndicator(BarSeries series, int shortBarCount, int longBarCount)`
+
+MACD of the A/D Line: EMA(short, A/D) - EMA(long, A/D). Signals changes in accumulation/distribution momentum.
+
+```java
+ChaikinOscillatorIndicator co = new ChaikinOscillatorIndicator(series, 3, 10);
+```
+
+</Accordion>
+
+</AccordionGroup>
+
+## Money Flow Index
+
+<AccordionGroup>
+
+<Accordion title="MoneyFlowIndexIndicator — MFI">
+
+**Constructor:** `MoneyFlowIndexIndicator(BarSeries series, int barCount)`
+
+Volume-weighted RSI using typical price. Ranges 0–100. Above 80 = overbought; below 20 = oversold. More reliable than RSI because high-volume moves are weighted more heavily.
+
+```java
+MoneyFlowIndexIndicator mfi = new MoneyFlowIndexIndicator(series, 14);
+
+Rule oversold   = new UnderIndicatorRule(mfi, 20);
+Rule overbought = new OverIndicatorRule(mfi,  80);
+```
+
+</Accordion>
+
+</AccordionGroup>
+
+## Force Index, Ease of Movement
+
+<AccordionGroup>
+
+<Accordion title="ForceIndexIndicator">
+
+**Constructor:** `ForceIndexIndicator(BarSeries series, int barCount)`
+
+`EMA(barCount, (close - prevClose) × volume)`. Combines price change and volume into a single value. Large positive force = strong buying; large negative = strong selling.
+
+```java
+ForceIndexIndicator fi = new ForceIndexIndicator(series, 13);
+```
+
+</Accordion>
+
+<Accordion title="EaseOfMovementIndicator">
+
+**Constructor:** `EaseOfMovementIndicator(BarSeries series, int barCount)`
+
+Measures how easily price moves based on the relationship between price change and volume. High EOM = price rises easily on little volume.
+
+```java
+EaseOfMovementIndicator eom = new EaseOfMovementIndicator(series, 14);
+```
+
+</Accordion>
+
+</AccordionGroup>
+
+## PVI and NVI
+
+<AccordionGroup>
+
+<Accordion title="PVIIndicator and NVIIndicator">
+
+**Constructors:**
+- `PVIIndicator(BarSeries series)` — Positive Volume Index: adjusts only on days volume increases
+- `NVIIndicator(BarSeries series)` — Negative Volume Index: adjusts only on days volume decreases
+
+PVI tracks what the crowd does (high volume days); NVI tracks what smart money does (low volume days). A rising NVI while PVI is flat suggests informed buying.
+
+```java
+PVIIndicator pvi = new PVIIndicator(series);
+NVIIndicator nvi = new NVIIndicator(series);
+```
+
+</Accordion>
+
+</AccordionGroup>
+
+## Additional volume indicators
+
+<AccordionGroup>
+
+<Accordion title="PVOIndicator — Percentage Volume Oscillator">
+
+**Constructor:** `PVOIndicator(BarSeries series, int shortBarCount, int longBarCount, int signalBarCount)`
+
+Volume analog of PPO: percentage difference between two volume EMAs. Identifies when volume is expanding or contracting relative to the recent average.
+
+```java
+PVOIndicator pvo = new PVOIndicator(series, 12, 26, 9);
+```
+
+</Accordion>
+
+<Accordion title="MassIndexIndicator">
+
+**Constructor:** `MassIndexIndicator(BarSeries series, int emaBarCount, int barCount)`
+
+Measures the narrowing and widening of the high–low range to detect reversals. A "reversal bulge" occurs when the mass index crosses above 27 then falls below 26.5.
+
+```java
+MassIndexIndicator massIndex = new MassIndexIndicator(series, 9, 25);
+```
+
+</Accordion>
+
+<Accordion title="MarketFacilitationIndexIndicator">
+
+**Constructor:** `MarketFacilitationIndexIndicator(BarSeries series)`
+
+Bill Williams' MFI: `(high - low) / volume`. Measures price range per unit of volume. High MFI = the market is moving efficiently.
+
+```java
+MarketFacilitationIndexIndicator mfi = new MarketFacilitationIndexIndicator(series);
+```
+
+</Accordion>
+
+<Accordion title="IIIIndicator — Intraday Intensity Index">
+
+**Constructor:** `IIIIndicator(BarSeries series)`
+
+`((2 × close - high - low) / ((high - low) × volume))`. Measures intraday buying/selling pressure.
+
+```java
+IIIIndicator iii = new IIIIndicator(series);
+```
+
+</Accordion>
+
+<Accordion title="KlingerVolumeOscillatorIndicator">
+
+**Constructor:** `KlingerVolumeOscillatorIndicator(BarSeries series, int shortBarCount, int longBarCount)`
+
+Oscillator designed to predict price reversals by comparing volume flow to long-term price trend.
+
+```java
+KlingerVolumeOscillatorIndicator kvo = new KlingerVolumeOscillatorIndicator(series, 34, 55);
+```
+
+</Accordion>
+
+<Accordion title="RelativeVolumeStandardDeviationIndicator">
+
+**Constructor:** `RelativeVolumeStandardDeviationIndicator(BarSeries series, int barCount)`
+
+Z-score of current volume relative to its rolling mean and standard deviation. Values above 2 indicate unusually high volume.
+
+```java
+RelativeVolumeStandardDeviationIndicator rvsd = new RelativeVolumeStandardDeviationIndicator(series, 20);
+```
+
+</Accordion>
+
+<Accordion title="ROCVIndicator — Rate of Change of Volume">
+
+**Constructor:** `ROCVIndicator(BarSeries series, int barCount)`
+
+Percentage change in volume over `barCount` bars. Helps confirm whether volume is expanding or contracting.
+
+```java
+ROCVIndicator rocv = new ROCVIndicator(series, 14);
+```
+
+</Accordion>
+
+<Accordion title="TimeSegmentedVolumeIndicator">
+
+**Constructor:** `TimeSegmentedVolumeIndicator(BarSeries series, int barCount)`
+
+Divides volume into buying and selling segments based on close relative to prior close, summed over a rolling window.
+
+```java
+TimeSegmentedVolumeIndicator tsv = new TimeSegmentedVolumeIndicator(series, 13);
+```
+
+</Accordion>
+
+</AccordionGroup>

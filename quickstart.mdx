@@ -1,80 +1,280 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: "Quick Start"
+description: "Build your first trading strategy and run a backtest in under 5 minutes."
 ---
 
-## Get started in three steps
+This guide walks you through loading historical price data, building an EMA crossover strategy, running a backtest, and reading the results. All steps use the public ta4j API — no external services or API keys required.
 
-Get your documentation site running locally and make your first customization.
+<Tip>
+  Want to run a complete, self-contained example first? Clone the repository and execute the bundled Quickstart demo:
 
-### Step 1: Set up your local environment
+  ```bash
+  git clone https://github.com/ta4j/ta4j.git
+  cd ta4j
+  ./mvnw clean install -DskipTests
+  ./mvnw -pl ta4j-examples exec:java -Dexec.mainClass=ta4jexamples.Quickstart
+  ```
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+  This loads historical Bitcoin data, runs a full strategy, prints performance metrics, and displays an interactive chart.
+</Tip>
 
-### Step 2: Deploy your changes
+## Prerequisites
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+- **JDK 21 or later.** ta4j requires Java 21+. Check your version with `java -version`.
+- **Maven 3.9+ or Gradle 8+.** Either build tool works. The examples below cover both.
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+## Steps
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+<Steps>
+  <Step title="Add the dependency">
+    Add `ta4j-core` to your project. If you want to use the built-in data loaders (Yahoo Finance, Coinbase, CSV), also add `ta4j-examples`.
 
-### Step 3: Go live
+    <CodeGroup>
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+    ```xml Maven (pom.xml)
+    <dependency>
+      <groupId>org.ta4j</groupId>
+      <artifactId>ta4j-core</artifactId>
+      <version>0.22.5</version>
+    </dependency>
+
+    <!-- Optional: data loaders, charting helpers, and runnable examples -->
+    <dependency>
+      <groupId>org.ta4j</groupId>
+      <artifactId>ta4j-examples</artifactId>
+      <version>0.22.5</version>
+    </dependency>
+    ```
+
+    ```groovy Gradle (build.gradle)
+    implementation 'org.ta4j:ta4j-core:0.22.5'
+
+    // Optional: data loaders, charting helpers, and runnable examples
+    implementation 'org.ta4j:ta4j-examples:0.22.5'
+    ```
+
+    </CodeGroup>
+  </Step>
+
+  <Step title="Load historical price data">
+    A `BarSeries` holds the OHLCV bars your strategy runs on. The quickest way to get real data is `YahooFinanceHttpBarSeriesDataSource` from `ta4j-examples` — no API key required.
+
+    ```java
+    import ta4jexamples.datasources.YahooFinanceHttpBarSeriesDataSource;
+    import org.ta4j.core.BarSeries;
+    import java.time.Duration;
+    import java.time.Instant;
+
+    // Enable response caching to avoid hitting rate limits during development
+    YahooFinanceHttpBarSeriesDataSource dataSource =
+        new YahooFinanceHttpBarSeriesDataSource(true);
+
+    // Load one year of daily bars for Apple
+    BarSeries series = dataSource.loadSeries(
+        "AAPL",
+        Duration.ofDays(1),
+        Instant.parse("2023-01-01T00:00:00Z"),
+        Instant.parse("2023-12-31T23:59:59Z"));
+    ```
+
+    If you prefer not to add `ta4j-examples`, build a series manually with `BaseBarSeriesBuilder` and add bars from your own data source:
+
+    ```java
+    import org.ta4j.core.BarSeries;
+    import org.ta4j.core.builder.BaseBarSeriesBuilder;
+    import org.ta4j.core.builder.BarBuilder;
+    import java.time.ZonedDateTime;
+
+    BarSeries series = new BaseBarSeriesBuilder().withName("AAPL").build();
+
+    // Add bars from your CSV, database, or broker API
+    series.addBar(
+        series.barBuilder()
+            .timePeriod(Duration.ofDays(1))
+            .endTime(ZonedDateTime.parse("2023-01-03T16:00:00-05:00"))
+            .openPrice(130.28)
+            .highPrice(133.41)
+            .lowPrice(129.89)
+            .closePrice(125.07)
+            .volume(112117500)
+            .build());
+    // ... add remaining bars
+    ```
+  </Step>
+
+  <Step title="Create indicators">
+    Indicators calculate values from bar data. Start with `ClosePriceIndicator` as the base, then layer derived indicators on top. Here we build a 12-period and 26-period exponential moving average.
+
+    ```java
+    import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
+    import org.ta4j.core.indicators.EMAIndicator;
+
+    ClosePriceIndicator close = new ClosePriceIndicator(series);
+    EMAIndicator fastEma = new EMAIndicator(close, 12);  // 12-period EMA
+    EMAIndicator slowEma = new EMAIndicator(close, 26);  // 26-period EMA
+    ```
+
+    You can inspect any indicator value at a specific bar index:
+
+    ```java
+    int lastBar = series.getEndIndex();
+    System.out.println("Fast EMA at last bar: " + fastEma.getValue(lastBar));
+    System.out.println("Slow EMA at last bar: " + slowEma.getValue(lastBar));
+    ```
+  </Step>
+
+  <Step title="Define entry and exit rules">
+    Rules are boolean conditions that the backtesting engine evaluates at each bar. The entry rule fires when the fast EMA crosses above the slow EMA — a classic golden cross signal. The exit rule closes the position when the price drops 1.5% (stop loss) or gains 3% (take profit).
+
+    ```java
+    import org.ta4j.core.Rule;
+    import org.ta4j.core.rules.CrossedUpIndicatorRule;
+    import org.ta4j.core.rules.StopLossRule;
+    import org.ta4j.core.rules.StopGainRule;
+
+    // Enter when fast EMA crosses above slow EMA (golden cross)
+    Rule entryRule = new CrossedUpIndicatorRule(fastEma, slowEma);
+
+    // Exit when the price drops 1.5% OR gains 3%
+    Rule exitRule = new StopGainRule(close, 3.0)
+            .or(new StopLossRule(close, 1.5));
+    ```
+
+    Rules compose with `.and()`, `.or()`, and `.xor()`. For example, require an RSI confirmation on entry:
+
+    ```java
+    import org.ta4j.core.indicators.RSIIndicator;
+    import org.ta4j.core.rules.OverIndicatorRule;
+
+    RSIIndicator rsi = new RSIIndicator(close, 14);
+
+    // Enter only when EMA crosses up AND RSI is above 50 (momentum confirmation)
+    Rule entryRule = new CrossedUpIndicatorRule(fastEma, slowEma)
+            .and(new OverIndicatorRule(rsi, 50));
+    ```
+  </Step>
+
+  <Step title="Build the strategy">
+    Wrap your entry and exit rules into a `BaseStrategy`. Give it a name — this appears in reports and charts.
+
+    ```java
+    import org.ta4j.core.Strategy;
+    import org.ta4j.core.BaseStrategy;
+
+    Strategy strategy = new BaseStrategy("EMA Crossover", entryRule, exitRule);
+    ```
+  </Step>
+
+  <Step title="Run the backtest">
+    `BarSeriesManager` iterates over every bar in the series, evaluates your rules, and records every trade. Pass a transaction cost model to get realistic results.
+
+    ```java
+    import org.ta4j.core.backtest.BarSeriesManager;
+    import org.ta4j.core.TradingRecord;
+    import org.ta4j.core.cost.LinearTransactionCostModel;
+    import org.ta4j.core.cost.LinearBorrowingCostModel;
+
+    // Run without costs (simple)
+    TradingRecord record = new BarSeriesManager(series).run(strategy);
+
+    // Run with realistic costs (0.1% transaction fee + 0.01% borrowing cost)
+    TradingRecord recordWithCosts = new BarSeriesManager(
+            series,
+            new LinearTransactionCostModel(0.001),
+            new LinearBorrowingCostModel(0.0001))
+        .run(strategy);
+    ```
+  </Step>
+
+  <Step title="Inspect the results">
+    `TradingRecord` holds every trade that was opened and closed during the backtest. Use analysis criteria to calculate performance metrics.
+
+    ```java
+    import org.ta4j.core.criteria.pnl.NetReturnCriterion;
+    import org.ta4j.core.criteria.pnl.NetProfitCriterion;
+    import org.ta4j.core.criteria.drawdown.MaximumDrawdownCriterion;
+
+    // Basic trade counts
+    System.out.println("Trades executed:  " + record.getTradeCount());
+    System.out.println("Positions closed: " + record.getPositionCount());
+
+    // Performance metrics
+    NetReturnCriterion netReturn = new NetReturnCriterion();
+    MaximumDrawdownCriterion maxDrawdown = new MaximumDrawdownCriterion();
+
+    System.out.printf("Net return:    %.4f%n",
+        netReturn.calculate(series, record).doubleValue());
+    System.out.printf("Max drawdown:  %.4f%n",
+        maxDrawdown.calculate(series, record).doubleValue());
+    ```
+
+    A net return of `1.08` means the strategy returned 8% over the period. A max drawdown of `0.12` means the largest peak-to-trough decline was 12%.
+  </Step>
+</Steps>
+
+## Complete example
+
+Here is the full strategy assembled in one block, ready to paste into your project:
+
+```java
+import org.ta4j.core.*;
+import org.ta4j.core.backtest.BarSeriesManager;
+import org.ta4j.core.criteria.pnl.NetReturnCriterion;
+import org.ta4j.core.criteria.drawdown.MaximumDrawdownCriterion;
+import org.ta4j.core.indicators.EMAIndicator;
+import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
+import org.ta4j.core.rules.CrossedUpIndicatorRule;
+import org.ta4j.core.rules.StopGainRule;
+import org.ta4j.core.rules.StopLossRule;
+import ta4jexamples.datasources.YahooFinanceHttpBarSeriesDataSource;
+import java.time.Duration;
+import java.time.Instant;
+
+// 1. Load data
+YahooFinanceHttpBarSeriesDataSource dataSource =
+    new YahooFinanceHttpBarSeriesDataSource(true);
+BarSeries series = dataSource.loadSeries(
+    "AAPL",
+    Duration.ofDays(1),
+    Instant.parse("2023-01-01T00:00:00Z"),
+    Instant.parse("2023-12-31T23:59:59Z"));
+
+// 2. Build indicators
+ClosePriceIndicator close = new ClosePriceIndicator(series);
+EMAIndicator fastEma = new EMAIndicator(close, 12);
+EMAIndicator slowEma = new EMAIndicator(close, 26);
+
+// 3. Define rules
+Rule entryRule = new CrossedUpIndicatorRule(fastEma, slowEma);
+Rule exitRule  = new StopGainRule(close, 3.0).or(new StopLossRule(close, 1.5));
+
+// 4. Build strategy
+Strategy strategy = new BaseStrategy("EMA Crossover", entryRule, exitRule);
+
+// 5. Run backtest
+TradingRecord record = new BarSeriesManager(series).run(strategy);
+
+// 6. Report results
+System.out.println("Trades: " + record.getTradeCount());
+System.out.printf("Net return:   %.4f%n",
+    new NetReturnCriterion().calculate(series, record).doubleValue());
+System.out.printf("Max drawdown: %.4f%n",
+    new MaximumDrawdownCriterion().calculate(series, record).doubleValue());
+```
 
 ## Next steps
 
-Now that you have your docs running, explore these key features:
-
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Core concepts" icon="book" href="/concepts/bar-series">
+    Understand how BarSeries, Indicators, Rules, and Strategies fit together.
+  </Card>
+  <Card title="Data sources" icon="database" href="/guides/data-sources">
+    Load data from Yahoo Finance, Coinbase, CSV files, or your own broker API.
+  </Card>
+  <Card title="Performance metrics" icon="chart-bar" href="/guides/performance-metrics">
+    Sharpe ratio, win rate, profit factor, return over max drawdown, and more.
+  </Card>
+  <Card title="Live trading" icon="signal" href="/guides/live-trading">
+    Use the same strategy code to drive live order execution.
+  </Card>
 </CardGroup>
-
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>

@@ -1,97 +1,100 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "ta4j — Technical Analysis for Java"
+description: "Build, backtest, and deploy trading strategies in Java. 200+ indicators, composable strategies, and a production-ready backtesting engine."
 ---
 
-## Setting up
+ta4j is a Java library for technical analysis. It gives you the building blocks to explore markets, validate trading ideas, and move from curiosity to production-grade automated systems — all without leaving the JVM.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Build your first strategy and run a backtest in under 5 minutes.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Installation" icon="download" href="/installation">
+    Add ta4j to your Maven or Gradle project.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Core Concepts" icon="book" href="/concepts/bar-series">
+    Understand BarSeries, Indicators, Rules, and Strategies.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="API Reference" icon="code" href="/api/indicators/overview">
+    Browse all 200+ indicators, rules, and analysis criteria.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What you can build
 
-Everything you need to create world-class documentation.
+<CardGroup cols={2}>
+  <Card title="Backtest strategies" icon="chart-line">
+    Test "what if" scenarios on years of historical data before risking real capital.
+  </Card>
+  <Card title="Paper trading bots" icon="robot">
+    Run strategies live against market data without placing real orders.
+  </Card>
+  <Card title="Research tools" icon="flask">
+    Analyze market patterns, compare indicators, and explore new trading ideas.
+  </Card>
+  <Card title="Automated trading systems" icon="bolt">
+    Deploy production bots that execute trades based on your strategies.
+  </Card>
+</CardGroup>
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+## Get started
 
-## Need inspiration?
+<Steps>
+  <Step title="Add the dependency">
+    Add `ta4j-core` to your `pom.xml` or `build.gradle`.
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+    ```xml pom.xml
+    <dependency>
+      <groupId>org.ta4j</groupId>
+      <artifactId>ta4j-core</artifactId>
+      <version>0.22.5</version>
+    </dependency>
+    ```
+  </Step>
+  <Step title="Load price data">
+    Create a `BarSeries` from your data source — CSV, Yahoo Finance, Coinbase, or your own broker API.
+  </Step>
+  <Step title="Build a strategy">
+    Combine indicators and rules to define when to enter and exit trades.
+
+    ```java
+    ClosePriceIndicator close = new ClosePriceIndicator(series);
+    EMAIndicator fastEma = new EMAIndicator(close, 12);
+    EMAIndicator slowEma = new EMAIndicator(close, 26);
+    Rule entry = new CrossedUpIndicatorRule(fastEma, slowEma);
+    Rule exit  = new StopLossRule(close, 1.5);
+    Strategy strategy = new BaseStrategy("EMA Crossover", entry, exit);
+    ```
+  </Step>
+  <Step title="Run the backtest">
+    Execute your strategy and inspect the results.
+
+    ```java
+    TradingRecord record = new BarSeriesManager(series).run(strategy);
+    System.out.println("Trades: " + record.getTradeCount());
+    ```
+  </Step>
+</Steps>
+
+## Explore the documentation
+
+<CardGroup cols={3}>
+  <Card title="Data Sources" icon="database" href="/guides/data-sources">
+    Yahoo Finance, Coinbase, CSV, and custom sources.
+  </Card>
+  <Card title="Performance Metrics" icon="chart-bar" href="/guides/performance-metrics">
+    Sharpe ratio, drawdown, win rate, and 30+ more criteria.
+  </Card>
+  <Card title="Live Trading" icon="signal" href="/guides/live-trading">
+    Use the same strategy code for live execution.
+  </Card>
+  <Card title="Charting" icon="chart-candlestick" href="/guides/charting">
+    Visualize strategies with candlestick charts and indicator overlays.
+  </Card>
+  <Card title="Serialization" icon="file-code" href="/guides/serialization">
+    Save and restore strategies and indicators as JSON.
+  </Card>
+  <Card title="Elliott Wave" icon="wave-sine" href="/advanced/elliott-wave">
+    Advanced wave analysis with confidence scoring.
+  </Card>
+</CardGroup>

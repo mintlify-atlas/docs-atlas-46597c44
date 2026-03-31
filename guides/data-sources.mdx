@@ -1,0 +1,254 @@
+---
+title: 'Data Sources'
+description: 'Load market data from Yahoo Finance, Coinbase, CSV files, or build your own data source.'
+keywords: ['ta4j', 'data source', 'Yahoo Finance', 'Coinbase', 'CSV', 'BarSeries', 'market data']
+---
+
+All data sources in ta4j share a single interface: `BarSeriesDataSource`. Every implementation loads data the same way — you pass a ticker, an interval, and a date range, and get back a `BarSeries`. This makes it straightforward to swap sources without touching your strategy code.
+
+## The BarSeriesDataSource interface
+
+```java
+public interface BarSeriesDataSource {
+    BarSeries loadSeries(String ticker, Duration interval, Instant start, Instant end);
+}
+```
+
+All built-in sources from `ta4j-examples` implement this interface. You can write strategies against any source and switch between them at any point.
+
+## Built-in sources
+
+<Tabs>
+  <Tab title="Yahoo Finance">
+    `YahooFinanceHttpBarSeriesDataSource` fetches OHLCV data from Yahoo Finance's public API. No API key required.
+
+    ```java
+    import ta4jexamples.datasources.YahooFinanceHttpBarSeriesDataSource;
+    import java.time.Duration;
+    import java.time.Instant;
+
+    // Enable response caching to avoid hitting API limits during development
+    YahooFinanceHttpBarSeriesDataSource dataSource =
+            new YahooFinanceHttpBarSeriesDataSource(true);
+
+    // Unified interface: works with any BarSeriesDataSource
+    BarSeries series = dataSource.loadSeries(
+            "AAPL",
+            Duration.ofDays(1),
+            Instant.parse("2023-01-01T00:00:00Z"),
+            Instant.parse("2023-12-31T23:59:59Z"));
+    ```
+
+    **Convenience methods** for common patterns:
+
+    ```java
+    // Load by bar count (730 daily bars = ~2 years)
+    BarSeries daily = dataSource.loadSeriesInstance(
+            "AAPL",
+            YahooFinanceHttpBarSeriesDataSource.YahooFinanceInterval.DAY_1,
+            730);
+
+    // Static convenience: 1 year of daily data
+    BarSeries aapl = YahooFinanceHttpBarSeriesDataSource.loadSeries("AAPL", 365);
+
+    // Static convenience: 500 hourly bars
+    BarSeries btc = YahooFinanceHttpBarSeriesDataSource.loadSeries(
+            "BTC-USD",
+            YahooFinanceHttpBarSeriesDataSource.YahooFinanceInterval.HOUR_1,
+            500);
+    ```
+
+    **Supported assets:**
+    - Stocks: `"AAPL"`, `"MSFT"`, `"GOOGL"`, `"TSLA"`, etc.
+    - ETFs: `"SPY"`, `"QQQ"`, `"VTI"`, etc.
+    - Cryptocurrencies: `"BTC-USD"`, `"ETH-USD"`, `"SOL-USD"`, etc.
+
+    **Supported intervals:**
+
+    | Enum constant | Duration |
+    |---|---|
+    | `MINUTE_1` | 1 minute |
+    | `MINUTE_5` | 5 minutes |
+    | `MINUTE_15` | 15 minutes |
+    | `MINUTE_30` | 30 minutes |
+    | `HOUR_1` | 1 hour |
+    | `HOUR_4` | 4 hours |
+    | `DAY_1` | 1 day |
+    | `WEEK_1` | 1 week |
+    | `MONTH_1` | 1 month |
+
+    **Pagination:** When the requested range exceeds conservative API limits (for example, 30 days for intraday intervals, 1 year for daily), the implementation splits the request into multiple chunks automatically and merges results.
+
+    <Tip>
+      Enable caching with `new YahooFinanceHttpBarSeriesDataSource(true)`. Responses are saved to `temp/responses/` and reused. Historical data (end date in the past) is cached indefinitely; recent data respects the bar interval.
+    </Tip>
+
+    <Warning>
+      Yahoo Finance is an unofficial API. It may impose rate limits (~2000 requests/hour per IP) and availability can vary. For production systems, consider an official data provider.
+    </Warning>
+  </Tab>
+  <Tab title="Coinbase">
+    `CoinbaseHttpBarSeriesDataSource` fetches cryptocurrency OHLCV data from Coinbase's public market data API. No authentication required.
+
+    ```java
+    import ta4jexamples.datasources.CoinbaseHttpBarSeriesDataSource;
+    import java.time.Duration;
+    import java.time.Instant;
+
+    // Enable response caching
+    CoinbaseHttpBarSeriesDataSource dataSource =
+            new CoinbaseHttpBarSeriesDataSource(true);
+
+    // Unified interface
+    BarSeries series = dataSource.loadSeries(
+            "BTC-USD",
+            Duration.ofDays(1),
+            Instant.parse("2023-01-01T00:00:00Z"),
+            Instant.parse("2023-12-31T23:59:59Z"));
+    ```
+
+    **Convenience methods:**
+
+    ```java
+    // Static convenience: 1 year of daily data
+    BarSeries btc = CoinbaseHttpBarSeriesDataSource.loadSeries("BTC-USD", 365);
+
+    // Instance method: 500 hourly bars
+    BarSeries eth = dataSource.loadSeriesInstance(
+            "ETH-USD",
+            CoinbaseHttpBarSeriesDataSource.CoinbaseInterval.ONE_HOUR,
+            500);
+    ```
+
+    **Supported intervals:**
+
+    | Enum constant | Duration |
+    |---|---|
+    | `ONE_MINUTE` | 1 minute |
+    | `FIVE_MINUTE` | 5 minutes |
+    | `FIFTEEN_MINUTE` | 15 minutes |
+    | `THIRTY_MINUTE` | 30 minutes |
+    | `ONE_HOUR` | 1 hour |
+    | `TWO_HOUR` | 2 hours |
+    | `FOUR_HOUR` | 4 hours |
+    | `SIX_HOUR` | 6 hours |
+    | `ONE_DAY` | 1 day |
+
+    **Pagination:** Coinbase limits responses to 350 candles per request. When the requested range would exceed that, the implementation paginates automatically and merges all chunks into a single `BarSeries`.
+
+    **Supported pairs:** All Coinbase trading pairs — for example `"BTC-USD"`, `"ETH-USD"`, `"SOL-USD"`.
+  </Tab>
+</Tabs>
+
+## File-based sources
+
+<AccordionGroup>
+  <Accordion title="CsvFileBarSeriesDataSource">
+    Loads OHLCV bar data from CSV files. The implementation uses intelligent filename pattern matching to locate the right file based on the ticker symbol.
+
+    ```java
+    import ta4jexamples.datasources.CsvFileBarSeriesDataSource;
+
+    BarSeriesDataSource csv = new CsvFileBarSeriesDataSource();
+    BarSeries eth = csv.loadSeries(
+            "ETH-USD",
+            Duration.ofDays(1),
+            start,
+            end);
+    ```
+
+    CSV files must contain OHLCV columns. The filename should include the ticker so the data source can match it.
+  </Accordion>
+  <Accordion title="JsonFileBarSeriesDataSource">
+    Parses JSON data in Coinbase or Binance export format. Supports flexible date filtering to load a subset of the file.
+
+    ```java
+    import ta4jexamples.datasources.JsonFileBarSeriesDataSource;
+
+    BarSeriesDataSource json = new JsonFileBarSeriesDataSource();
+    BarSeries btc = json.loadSeries(
+            "BTC-USD",
+            Duration.ofHours(1),
+            start,
+            end);
+    ```
+  </Accordion>
+  <Accordion title="BitStampCsvTradesFileBarSeriesDataSource">
+    Aggregates Bitstamp trade-level CSV data into OHLCV bars on the fly. This is the data source used in the ta4j quickstart example.
+
+    ```java
+    import ta4jexamples.datasources.BitStampCsvTradesFileBarSeriesDataSource;
+
+    // Loads the bundled Bitstamp BTC trade history and aggregates into bars
+    BarSeries series = BitStampCsvTradesFileBarSeriesDataSource.loadBitstampSeries();
+    ```
+
+    This source is best for offline development and examples. It reads raw tick data and computes OHLCV candles from trade price and volume.
+  </Accordion>
+</AccordionGroup>
+
+## Using the unified interface
+
+Because all sources implement `BarSeriesDataSource`, you can write code that works with any source:
+
+```java
+BarSeriesDataSource yahoo   = new YahooFinanceHttpBarSeriesDataSource(true);
+BarSeriesDataSource coinbase = new CoinbaseHttpBarSeriesDataSource(true);
+BarSeriesDataSource csv      = new CsvFileBarSeriesDataSource();
+
+// Same call, different implementation
+BarSeries aapl = yahoo.loadSeries("AAPL",    Duration.ofDays(1), start, end);
+BarSeries btc  = coinbase.loadSeries("BTC-USD", Duration.ofDays(1), start, end);
+BarSeries eth  = csv.loadSeries("ETH-USD",   Duration.ofDays(1), start, end);
+```
+
+## Implementing a custom data source
+
+Implement `BarSeriesDataSource` to load data from any origin — a broker API, a database, or a WebSocket stream:
+
+```java
+import org.ta4j.core.BarSeries;
+import org.ta4j.core.BaseBarSeriesBuilder;
+import ta4jexamples.datasources.BarSeriesDataSource;
+
+import java.time.Duration;
+import java.time.Instant;
+
+public class MyBrokerDataSource implements BarSeriesDataSource {
+
+    @Override
+    public BarSeries loadSeries(String ticker, Duration interval,
+                                Instant start, Instant end) {
+        // Fetch data from your broker or exchange API
+        List<MyOhlcv> ohlcvList = myBrokerApi.getCandles(ticker, interval, start, end);
+
+        BarSeries series = new BaseBarSeriesBuilder().withName(ticker).build();
+        for (MyOhlcv bar : ohlcvList) {
+            series.barBuilder()
+                    .timePeriod(interval)
+                    .endTime(bar.getEndTime())
+                    .openPrice(bar.getOpen())
+                    .highPrice(bar.getHigh())
+                    .lowPrice(bar.getLow())
+                    .closePrice(bar.getClose())
+                    .volume(bar.getVolume())
+                    .amount(0)
+                    .add();
+        }
+        return series;
+    }
+}
+```
+
+<Note>
+  ta4j requires only OHLCV (Open, High, Low, Close, Volume) data. The `amount` field is optional and can be set to `0` when not available.
+</Note>
+
+<CardGroup cols={2}>
+  <Card title="Live trading" icon="radio" href="/guides/live-trading">
+    Aggregate raw trades into bars using ConcurrentBarSeries.
+  </Card>
+  <Card title="Performance metrics" icon="chart-bar" href="/guides/performance-metrics">
+    Evaluate strategies once your series is loaded.
+  </Card>
+</CardGroup>

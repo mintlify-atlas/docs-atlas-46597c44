@@ -1,0 +1,113 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "ta4j",
+  "projectDescription": "A Java library for building, backtesting, and deploying technical analysis trading strategies with 200+ indicators.",
+  "theme": "luma",
+  "primaryColor": "#2563EB",
+  "lightColor": "#DBEAFE",
+  "darkColor": "#1E3A8A",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/bar-series",
+              "concepts/indicators",
+              "concepts/rules-and-strategies",
+              "concepts/backtesting",
+              "concepts/trading-record"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/data-sources",
+              "guides/performance-metrics",
+              "guides/live-trading",
+              "guides/charting",
+              "guides/serialization",
+              "guides/parallel-backtesting"
+            ]
+          },
+          {
+            "group": "Advanced Topics",
+            "pages": [
+              "advanced/elliott-wave",
+              "advanced/wyckoff",
+              "advanced/walk-forward",
+              "advanced/execution-models"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Indicators",
+            "pages": [
+              "api/indicators/overview",
+              "api/indicators/trend",
+              "api/indicators/momentum",
+              "api/indicators/volatility",
+              "api/indicators/volume",
+              "api/indicators/candlestick-patterns"
+            ]
+          },
+          {
+            "group": "Rules & Strategies",
+            "pages": [
+              "api/rules/overview",
+              "api/rules/stop-rules"
+            ]
+          },
+          {
+            "group": "Analysis Criteria",
+            "pages": [
+              "api/criteria/overview",
+              "api/criteria/risk-adjusted"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "200+ technical indicators including RSI, MACD, EMA, Bollinger Bands, Ichimoku, Elliott Wave, and Wyckoff",
+    "Composable strategy API using fluent Java patterns with entry/exit rules",
+    "Built-in backtesting engine with realistic trading costs (transaction fees, borrowing costs, slippage)",
+    "Multi-strategy parallel backtesting with weighted ranking and walk-forward analysis",
+    "Live trading support using the same strategy code as backtesting",
+    "Performance metrics: Sharpe ratio, Sortino ratio, Calmar ratio, max drawdown, win rate, and 30+ more",
+    "JSON serialization for strategies, indicators, and rules",
+    "Data sources: Yahoo Finance, Coinbase, CSV, JSON, and custom via BarSeriesDataSource interface",
+    "Charting with JFreeChart for candlestick visualization, indicator overlays, and performance subcharts",
+    "ConcurrentBarSeries for thread-safe streaming trade ingestion"
+  ],
+  "publicApiSurface": [
+    "BarSeries / BaseBarSeries / ConcurrentBarSeries",
+    "Indicator<T> (AbstractIndicator, CachedIndicator, RecursiveCachedIndicator)",
+    "Rule (AbstractRule, CrossedUpIndicatorRule, CrossedDownIndicatorRule, StopLossRule, StopGainRule, etc.)",
+    "Strategy / BaseStrategy",
+    "BarSeriesManager#run(strategy) / BacktestExecutor",
+    "TradingRecord / BaseTradingRecord",
+    "Trade / TradeFill",
+    "AnalysisCriterion (SharpeRatioCriterion, MaximumDrawdownCriterion, NetReturnCriterion, etc.)",
+    "BarSeriesDataSource (YahooFinanceHttpBarSeriesDataSource, CoinbaseHttpBarSeriesDataSource, CsvFileBarSeriesDataSource)",
+    "ChartWorkflow (withSeries, withIndicatorOverlay, withTradingRecordOverlay, withSubChart)",
+    "ElliottWaveFacade / ElliottWaveAnalysisRunner",
+    "WalkForwardEngine / WalkForwardTuner",
+    "Num / NumFactory (DecimalNum, DoubleNum)"
+  ]
+}

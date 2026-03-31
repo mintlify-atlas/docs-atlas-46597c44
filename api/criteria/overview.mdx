@@ -1,0 +1,437 @@
+---
+title: 'Analysis criteria'
+description: 'Quantify strategy performance with 30+ built-in analysis criteria.'
+keywords: ['analysis criteria', 'performance metrics', 'backtesting', 'ta4j', 'PnL', 'drawdown']
+---
+
+Analysis criteria measure a single aspect of strategy performance — returns, drawdown, win rate, or cost — and return a `Num` value. They share a common interface that makes it straightforward to swap metrics or combine them for strategy ranking.
+
+## The `AnalysisCriterion` interface
+
+```java
+public interface AnalysisCriterion {
+    // Evaluate over all positions in a trading record
+    Num calculate(BarSeries series, TradingRecord tradingRecord);
+
+    // Evaluate for a single position
+    Num calculate(BarSeries series, Position position);
+
+    // Compare two criterion values — each criterion defines what "better" means
+    boolean betterThan(Num criterionValue1, Num criterionValue2);
+}
+```
+
+### `AnalysisWindow` for scoped analysis
+
+Calculate any criterion over a sub-range of bars or a date range without re-running the backtest:
+
+```java
+import org.ta4j.core.analysis.AnalysisWindow;
+import java.time.Duration;
+import java.time.Instant;
+
+AnalysisCriterion criterion = new NetReturnCriterion();
+
+// Past 30 days
+Num last30 = criterion.calculate(series, record,
+        AnalysisWindow.lookbackDuration(Duration.ofDays(30)));
+
+// Explicit date range
+Num q1 = criterion.calculate(series, record,
+        AnalysisWindow.timeRange(
+                Instant.parse("2024-01-01T00:00:00Z"),
+                Instant.parse("2024-04-01T00:00:00Z")));
+
+// Last N bars
+Num last100bars = criterion.calculate(series, record,
+        AnalysisWindow.lookbackBars(100));
+```
+
+### Benchmark comparison
+
+<AccordionGroup>
+  <Accordion title="EnterAndHoldCriterion">
+    Simulates a buy-and-hold baseline: enter at the close of the first bar, exit at the close of the last bar. Wrap any criterion to get its buy-and-hold equivalent.
+
+    ```java
+    // Net return of a simple buy-and-hold over the same period
+    EnterAndHoldCriterion buyAndHold = new EnterAndHoldCriterion(
+            TradeType.BUY, new NetReturnCriterion());
+
+    Num holdReturn = buyAndHold.calculate(series, record);
+    ```
+
+    Use the factory method for the most common case:
+    ```java
+    EnterAndHoldCriterion baseline = EnterAndHoldCriterion.EnterAndHoldReturnCriterion();
+    ```
+  </Accordion>
+
+  <Accordion title="VersusEnterAndHoldCriterion">
+    Computes a criterion for the active strategy and divides it by the same criterion calculated for a buy-and-hold baseline — giving a relative performance ratio.
+
+    ```java
+    VersusEnterAndHoldCriterion vs = new VersusEnterAndHoldCriterion(
+            TradeType.BUY, new NetReturnCriterion());
+
+    Num ratio = vs.calculate(series, record);
+    // ratio > 1.0 means the strategy outperformed buy-and-hold
+    ```
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Criteria by category
+
+<AccordionGroup>
+  <Accordion title="PnL criteria">
+    Criteria in the `org.ta4j.core.criteria.pnl` package measure profit, loss, and return at various levels of aggregation.
+
+    <Accordion title="NetReturnCriterion">
+      Total net return (after costs) over all positions. Returns a multiplicative factor by default (e.g., `1.15` for +15%).
+
+      ```java
+      new NetReturnCriterion()
+      new NetReturnCriterion(ReturnRepresentation.PERCENTAGE)
+      ```
+    </Accordion>
+
+    <Accordion title="NetProfitCriterion">
+      Total net profit in currency units.
+
+      ```java
+      new NetProfitCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="NetProfitLossCriterion">
+      Net profit minus net loss across all closed positions (signed currency amount).
+
+      ```java
+      new NetProfitLossCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="GrossReturnCriterion">
+      Total gross return before transaction costs.
+
+      ```java
+      new GrossReturnCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="GrossProfitCriterion">
+      Sum of all profitable position gains before costs.
+
+      ```java
+      new GrossProfitCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="GrossLossCriterion">
+      Sum of all losing position losses before costs (returned as a non-negative value).
+
+      ```java
+      new GrossLossCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="GrossProfitLossCriterion">
+      Gross profit minus gross loss across all closed positions.
+
+      ```java
+      new GrossProfitLossCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="GrossProfitLossPercentageCriterion">
+      Gross profit/loss expressed as a percentage of invested capital.
+
+      ```java
+      new GrossProfitLossPercentageCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="GrossProfitLossRatioCriterion">
+      Ratio of gross profit to gross loss (profit factor).
+
+      ```java
+      new GrossProfitLossRatioCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="NetProfitLossPercentageCriterion">
+      Net profit/loss as a percentage of invested capital.
+
+      ```java
+      new NetProfitLossPercentageCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="NetProfitLossRatioCriterion">
+      Ratio of net profit to net loss.
+
+      ```java
+      new NetProfitLossRatioCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="NetAverageProfitCriterion / NetAverageLossCriterion">
+      Average net profit per winning position, or average net loss per losing position.
+
+      ```java
+      new NetAverageProfitCriterion()
+      new NetAverageLossCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="GrossAverageProfitCriterion / GrossAverageLossCriterion">
+      Average gross profit or gross loss per position.
+
+      ```java
+      new GrossAverageProfitCriterion()
+      new GrossAverageLossCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="MaxConsecutiveProfitCriterion / MaxConsecutiveLossCriterion">
+      Longest consecutive winning or losing streak (position count).
+
+      ```java
+      new MaxConsecutiveProfitCriterion()
+      new MaxConsecutiveLossCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="MaxPositionNetProfitCriterion / MaxPositionNetLossCriterion">
+      Largest single-position net profit or net loss across the trading record.
+
+      ```java
+      new MaxPositionNetProfitCriterion()
+      new MaxPositionNetLossCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="AverageReturnPerBarCriterion">
+      Average return per bar over the full series duration — useful for comparing strategies with different holding periods.
+
+      ```java
+      new AverageReturnPerBarCriterion()
+      ```
+    </Accordion>
+  </Accordion>
+
+  <Accordion title="Drawdown criteria">
+    Criteria in `org.ta4j.core.criteria.drawdown` measure peak-to-trough losses in the equity curve.
+
+    <Accordion title="MaximumDrawdownCriterion">
+      Maximum peak-to-trough decline of the equity curve, expressed as a decimal in `[0, 1]` (e.g., `0.20` = 20% drawdown). Lower values are better.
+
+      ```java
+      new MaximumDrawdownCriterion()
+
+      // With explicit equity curve mode
+      new MaximumDrawdownCriterion(EquityCurveMode.MARK_TO_MARKET,
+                                    OpenPositionHandling.IGNORE)
+      ```
+    </Accordion>
+
+    <Accordion title="MaximumAbsoluteDrawdownCriterion">
+      Maximum drawdown in absolute currency units rather than as a percentage.
+
+      ```java
+      new MaximumAbsoluteDrawdownCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="MaximumDrawdownBarLengthCriterion">
+      Duration of the maximum drawdown period, expressed in bars.
+
+      ```java
+      new MaximumDrawdownBarLengthCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="ReturnOverMaxDrawdownCriterion (RoMaD)">
+      Net return divided by maximum drawdown. Higher is better — rewards strategies that earn more per unit of drawdown risk.
+
+      ```java
+      // Use the canonical location (not the deprecated alias)
+      new org.ta4j.core.criteria.drawdown.ReturnOverMaxDrawdownCriterion()
+      ```
+
+      <Note>
+      `org.ta4j.core.criteria.ReturnOverMaxDrawdownCriterion` is deprecated since 0.19 and will be removed in 0.24.0. Use `org.ta4j.core.criteria.drawdown.ReturnOverMaxDrawdownCriterion` directly.
+      </Note>
+    </Accordion>
+
+    <Accordion title="MonteCarloMaximumDrawdownCriterion">
+      Monte Carlo simulation of the maximum drawdown by randomly permuting the order of closed positions. Useful for estimating worst-case drawdown risk.
+
+      ```java
+      new MonteCarloMaximumDrawdownCriterion(1000)   // 1000 simulation runs
+      ```
+    </Accordion>
+  </Accordion>
+
+  <Accordion title="Trade count criteria">
+    Count and classify positions in the trading record.
+
+    <Accordion title="NumberOfPositionsCriterion">
+      Total number of closed positions.
+
+      ```java
+      new NumberOfPositionsCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="NumberOfWinningPositionsCriterion">
+      Number of positions that closed with a net profit.
+
+      ```java
+      new NumberOfWinningPositionsCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="NumberOfLosingPositionsCriterion">
+      Number of positions that closed with a net loss.
+
+      ```java
+      new NumberOfLosingPositionsCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="NumberOfBreakEvenPositionsCriterion">
+      Number of positions that closed at exactly zero net profit/loss.
+
+      ```java
+      new NumberOfBreakEvenPositionsCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="PositionsRatioCriterion">
+      Ratio of a filtered position count to the total — for example, the win rate.
+
+      ```java
+      // Win rate: winning positions / total positions
+      new PositionsRatioCriterion(AnalysisCriterion.PositionFilter.PROFIT)
+      ```
+    </Accordion>
+
+    <Accordion title="NumberOfConsecutivePositionsCriterion">
+      Maximum number of consecutive positions of the specified type (profit or loss).
+
+      ```java
+      new NumberOfConsecutivePositionsCriterion(AnalysisCriterion.PositionFilter.PROFIT)
+      ```
+    </Accordion>
+  </Accordion>
+
+  <Accordion title="Other criteria">
+    <Accordion title="InPositionPercentageCriterion">
+      Fraction of total bars during which a position was open. Higher values indicate the strategy is more frequently invested.
+
+      ```java
+      new InPositionPercentageCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="NumberOfBarsCriterion">
+      Total number of bars covered by the trading record.
+
+      ```java
+      new NumberOfBarsCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="PositionDurationCriterion">
+      Average duration of closed positions, in bars.
+
+      ```java
+      new PositionDurationCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="ExpectancyCriterion">
+      Mathematical expectancy: `(winRate × avgWin) - (lossRate × avgLoss)`. Positive values indicate a profitable edge on average.
+
+      ```java
+      new ExpectancyCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="LinearTransactionCostCriterion">
+      Total transaction costs assuming a linear (percentage-based) cost model.
+
+      ```java
+      new LinearTransactionCostCriterion(series.numFactory().numOf(0.001)) // 0.1% per trade
+      ```
+    </Accordion>
+
+    <Accordion title="OpenPositionCostBasisCriterion">
+      Cost basis of any currently open position (entry price × quantity, including costs).
+
+      ```java
+      new OpenPositionCostBasisCriterion()
+      ```
+    </Accordion>
+
+    <Accordion title="OpenPositionUnrealizedProfitCriterion">
+      Unrealized profit or loss of the current open position at the last bar's close price.
+
+      ```java
+      new OpenPositionUnrealizedProfitCriterion()
+      ```
+    </Accordion>
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Calculating multiple criteria at once
+
+```java
+import org.ta4j.core.*;
+import org.ta4j.core.criteria.pnl.*;
+import org.ta4j.core.criteria.drawdown.*;
+import org.ta4j.core.criteria.*;
+import org.ta4j.core.backtest.BarSeriesManager;
+
+BarSeries series = /* your data source */;
+Strategy strategy = /* your strategy */;
+
+TradingRecord record = new BarSeriesManager(series).run(strategy);
+
+// PnL
+Num netReturn   = new NetReturnCriterion().calculate(series, record);
+Num netProfit   = new NetProfitCriterion().calculate(series, record);
+Num grossPnL    = new GrossProfitLossCriterion().calculate(series, record);
+
+// Drawdown
+Num maxDD       = new org.ta4j.core.criteria.drawdown
+                      .MaximumDrawdownCriterion().calculate(series, record);
+Num roMaD       = new org.ta4j.core.criteria.drawdown
+                      .ReturnOverMaxDrawdownCriterion().calculate(series, record);
+
+// Trade stats
+Num totalTrades = new NumberOfPositionsCriterion().calculate(series, record);
+Num winRate     = new PositionsRatioCriterion(
+                      AnalysisCriterion.PositionFilter.PROFIT).calculate(series, record);
+Num expectancy  = new ExpectancyCriterion().calculate(series, record);
+
+System.out.printf("Net return:    %.2f%%%n", netReturn.doubleValue() * 100 - 100);
+System.out.printf("Max drawdown:  %.2f%%%n", maxDD.doubleValue() * 100);
+System.out.printf("RoMaD:         %.2f%n",  roMaD.doubleValue());
+System.out.printf("Win rate:      %.1f%%%n", winRate.doubleValue() * 100);
+System.out.printf("Expectancy:    %.4f%n",   expectancy.doubleValue());
+```
+
+<Tip>
+Use `AnalysisWindow` to calculate rolling metrics for monitoring live strategy health without re-running the full backtest:
+
+```java
+Num rolling30dReturn = new NetReturnCriterion().calculate(
+        series, record, AnalysisWindow.lookbackDuration(Duration.ofDays(30)));
+```
+</Tip>
